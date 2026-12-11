@@ -1,3 +1,5 @@
+import { describe, expect, it, jest } from '@jest/globals';
+
 import { base64ToBytes } from '../photos';
 
 // (jest hoists these above the import.)
@@ -13,7 +15,7 @@ describe('base64ToBytes', () => {
     ['Zm8=', 'fo'],
     ['Zm9v', 'foo'],
     ['Zm9vYmFy', 'foobar'],
-  ])('%s', (b64, text) => {
+  ])('%s', (b64: string, text: string) => {
     expect(Array.from(base64ToBytes(b64))).toEqual(bytes(text));
   });
   it('ignores line breaks and decodes binary', () => {

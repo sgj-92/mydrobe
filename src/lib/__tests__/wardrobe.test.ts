@@ -1,3 +1,5 @@
+import { describe, expect, it } from '@jest/globals';
+
 import { DEFAULT_FILTER, applyTags, countBy, daysSince, emptyItem, filterItems, insights, isIdle, localDate, metaLine, wornAgo, type Item, type Tags } from '../wardrobe';
 
 const TODAY = new Date(2026, 11, 11); // 11 Dec 2026, local

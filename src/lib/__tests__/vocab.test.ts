@@ -1,13 +1,11 @@
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import { describe, expect, it } from '@jest/globals';
 
+import { VOCAB as SERVER_VOCAB } from '../../../supabase/functions/_shared/vocab';
 import { CATEGORY_SYMBOL, COLOUR_SWATCH, VOCAB } from '../vocab';
 
 describe('vocabulary', () => {
   it('matches the copy the tagging function uses', () => {
-    const src = readFileSync(join(__dirname, '../../../supabase/functions/_shared/vocab.ts'), 'utf8');
-    const server = JSON.parse(src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1));
-    expect(server).toEqual(JSON.parse(JSON.stringify(VOCAB)));
+    expect(SERVER_VOCAB).toEqual(VOCAB);
   });
   it('has a swatch for every colour and a symbol for every category', () => {
     expect(Object.keys(COLOUR_SWATCH).sort()).toEqual([...VOCAB.colours].sort());
