@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "my'drobe",
+    "slug": "mydrobe",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "mydrobe",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/images/icon.png",
+      "bundleIdentifier": "com.sgj92.mydrobe",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.sgj92.mydrobe",
+      "adaptiveIcon": {
+        "backgroundColor": "#1D2B4F",
+        "foregroundImage": "./assets/images/android-icon-foreground.png"
+      },
+      "permissions": ["android.permission.CAMERA"]
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#1D2B4F",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "my'drobe uses the photos you choose to add clothes to your wardrobe and check things you're thinking of buying.",
+          "cameraPermission": "my'drobe uses the camera to photograph clothes for your wardrobe.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "owner": "sgj-92",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    }
+  }
+}

@@ -1,0 +1,125 @@
+# Ship every push to main to the iPhone app (runs on GitHub's free minutes, not Expo's).
+#
+# 1. Checks: typecheck, lint, tests.
+# 2. Supabase: database migrations and the Claude functions (skipped until its secrets are set).
+# 3. App: if a build with this code's native fingerprint already exists, publish an
+#    over-the-air update that installed copies download on their next launch. If native
+#    code changed (a new native library, app.json, icons), start a new build that goes
+#    to TestFlight instead (skipped until EXPO_TOKEN is set).
+#
+# Repository secrets: EXPO_TOKEN, SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD.
+# Repository variable: SUPABASE_PROJECT_REF (the id in your Supabase project's URL).
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test -- --ci
+
+  # Database changes and server functions go first, so the app never runs ahead of them.
+  supabase:
+    needs: checks
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Supabase not set up yet
+        if: env.SUPABASE_ACCESS_TOKEN == '' || env.SUPABASE_DB_PASSWORD == '' || env.PROJECT_REF == ''
+        run: echo "::warning::Add the SUPABASE_ACCESS_TOKEN and SUPABASE_DB_PASSWORD secrets and the SUPABASE_PROJECT_REF variable to deploy the database and functions automatically."
+
+      - uses: actions/checkout@v4
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != '' && env.PROJECT_REF != ''
+
+      - uses: supabase/setup-cli@v1
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != '' && env.PROJECT_REF != ''
+        with:
+          version: 3.2.0
+
+      - name: Apply database migrations
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != '' && env.PROJECT_REF != ''
+        run: |
+          supabase link --project-ref "$PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --linked --password "$SUPABASE_DB_PASSWORD" --yes
+
+      - name: Deploy Claude functions
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.SUPABASE_DB_PASSWORD != '' && env.PROJECT_REF != ''
+        run: supabase functions deploy --project-ref "$PROJECT_REF" --use-api --yes
+
+  app:
+    needs: supabase
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Expo not set up yet
+        if: env.EXPO_TOKEN == ''
+        run: echo "::warning::Add an Expo access token as the repository secret EXPO_TOKEN to build and update the app automatically."
+
+      - uses: actions/checkout@v4
+        if: env.EXPO_TOKEN != ''
+
+      - uses: actions/setup-node@v4
+        if: env.EXPO_TOKEN != ''
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+        if: env.EXPO_TOKEN != ''
+
+      - name: iOS fingerprint
+        id: fp
+        if: env.EXPO_TOKEN != ''
+        run: |
+          hash=$(npx expo-updates fingerprint:generate --platform ios | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).hash))')
+          echo "iOS fingerprint: $hash"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Look for a build with this fingerprint
+        id: build
+        if: env.EXPO_TOKEN != ''
+        run: |
+          count=$(npx --yes eas-cli@latest build:list --platform ios --build-profile production \
+            --fingerprint-hash "${{ steps.fp.outputs.hash }}" --limit 10 --json --non-interactive \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const b=JSON.parse(s);console.log(b.filter(x=>!["ERRORED","CANCELED"].includes(String(x.status).toUpperCase())).length)})')
+          echo "Matching builds: $count"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+
+      - name: Publish over-the-air update
+        if: env.EXPO_TOKEN != '' && steps.build.outputs.count != '0'
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          msg=$(printf '%s' "${COMMIT_MESSAGE:-Manual run}" | head -n 1 | cut -c1-200)
+          npx --yes eas-cli@latest update --branch production --platform ios --environment production \
+            --message "$msg" --non-interactive
+          npx --yes eas-cli@latest channel:edit production --branch production --non-interactive
+
+      - name: Start a new TestFlight build (native code changed)
+        if: env.EXPO_TOKEN != '' && steps.build.outputs.count == '0'
+        run: |
+          npx --yes eas-cli@latest build --platform ios --profile production --auto-submit \
+            --non-interactive --no-wait

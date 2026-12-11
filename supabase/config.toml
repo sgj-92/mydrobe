@@ -1,0 +1,9 @@
+# Minimal Supabase CLI config. Run `supabase link --project-ref <ref>` to connect
+# this folder to your hosted project; unset options use the CLI defaults.
+project_id = "mydrobe"
+
+[functions.tag-item]
+verify_jwt = true
+
+[functions.stylist]
+verify_jwt = true
